@@ -1,0 +1,50 @@
+# =====================================================================
+#  MiniBank CD (continuous delivery)
+#  When code is merged into main, build all 4 images and push them
+#  to Docker Hub, tagged with the commit hash and "latest".
+# =====================================================================
+ 
+name: MiniBank Push Images
+ 
+on:
+  push:
+    branches: [main]            # only after a merge; never on a PR
+    paths:
+      - "minibank/**"           # only when app code changes
+      - ".github/workflows/minibank-push.yml"
+  workflow_dispatch:            # "Run workflow" button for testing
+ 
+jobs:
+  build-and-push:
+    name: Build and push ${{ matrix.service }}
+    runs-on: ubuntu-latest
+ 
+    # MATRIX: run this same job 4 times, once per service, in parallel.
+    # Each copy gets a different value of matrix.service.
+    strategy:
+      matrix:
+        service: [frontend, accounts-api, transactions-api, notifier]
+ 
+    steps:
+      # 1. The runner starts empty, so get the code.
+      - name: Check out the code
+        uses: actions/checkout@v4
+ 
+      # 2. Log in to Docker Hub using the secrets (never the real values).
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+ 
+      # 3. Build the image from its folder and push it with two tags:
+      #    - the commit hash: the exact version, traceable to the code
+      #    - latest: always the newest version
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: ./minibank/${{ matrix.service }}
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/minibank-${{ matrix.service }}:${{ github.sha }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/minibank-${{ matrix.service }}:latest
